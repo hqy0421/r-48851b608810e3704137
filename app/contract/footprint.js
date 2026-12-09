@@ -12,7 +12,7 @@ function fieldUses(model, key) {
     if (policy.detailKeys().includes(key)) operations.push('detail')
     if (view.groupBy === key) operations.push('group')
     if (view.measure?.key === key) operations.push('metric')
-    if (view.order?.key === key) operations.push('initial-order')
+    if (view.order?.some(term => term.key === key)) operations.push('initial-order')
     if (operations.length) bindings.push({ id: view.id, title: view.title, operations })
   }
   return bindings
@@ -52,7 +52,9 @@ function viewSummary(model, view) {
     actions: [...view.actions],
     details: policy.detailKeys().map(key => model.fields.get(key).label),
     metric: group ? model.fields.get(group).label + ' / ' + metric : null,
-    order: view.order ? model.fields.get(view.order.key).label + ' ' + view.order.direction : null
+    order: view.order
+      ? view.order.map(term => model.fields.get(term.key).label + ' ' + term.direction).join('，')
+      : null
   }
 }
 
@@ -113,7 +115,8 @@ function viewChanges(before, after) {
     }
     if (!sameList(old.columns, next.columns, true)) changed.push('columns')
     if (!sameList(old.actions, next.actions, false)) changed.push('actions')
-    if (old.order?.key !== next.order?.key || old.order?.direction !== next.order?.direction) {
+    const orderTerms = order => order?.map(term => term.key + ':' + term.direction).join('|') ?? null
+    if (orderTerms(old.order) !== orderTerms(next.order)) {
       changed.push('order')
     }
     if (old.measure?.op !== next.measure?.op || old.measure?.key !== next.measure?.key) {

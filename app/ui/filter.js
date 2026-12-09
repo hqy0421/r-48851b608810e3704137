@@ -62,16 +62,27 @@ export function filterPanel(snapshot, invoke, warn) {
 export function sortPanel(snapshot, invoke) {
   if (!snapshot.sorts.length) return null
   const choices = snapshot.sorts.map(item => ({ value: item.key, label: item.label }))
-  const field = selectField('排序字段', choices, snapshot.order?.key)
-  const direction = selectField('方向', [
+  const labelFor = key => choices.find(option => option.value === key)?.label ?? key
+  const directionText = value => value === 'desc' ? '降序' : '升序'
+  const order = snapshot.order
+  const activeKey = order?.primary.key
+  const field = selectField('主排序字段', choices, activeKey)
+  const direction = selectField('主方向', [
     { value: 'asc', label: '升序' },
     { value: 'desc', label: '降序' }
-  ], snapshot.order?.direction ?? 'asc')
+  ], order?.primary.direction ?? 'asc')
   const submit = action('应用排序', () => {
     invoke('sort', { key: field.input.value, direction: direction.input.value })
   })
-  const label = snapshot.order
-    ? '排序 · ' + choices.find(option => option.value === snapshot.order.key).label
+  const body = element('div', 'sort-body')
+  body.append(rowOf(field.wrap, direction.wrap, submit))
+  if (order?.secondary) {
+    body.append(element('p', 'sort-secondary',
+      '次项固定为 ' + labelFor(order.secondary.key) + '（' + directionText(order.secondary.direction) +
+      '），同主值记录按此排列；两项皆同再按登记号。'))
+  }
+  const label = activeKey
+    ? '排序 · ' + labelFor(activeKey) + '（' + directionText(order.primary.direction) + '）'
     : '设置排序'
-  return disclosure(label, rowOf(field.wrap, direction.wrap, submit))
+  return disclosure(label, body)
 }

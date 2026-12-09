@@ -18,7 +18,8 @@ export class PreviewSession {
     this.view = view
     this.policy = new ViewPolicy(this.model, view)
     this.filters = new Map()
-    this.order = view.order ? { ...view.order } : null
+    this.baseOrder = view.order ? structuredClone(view.order) : null
+    this.order = this.baseOrder ? structuredClone(this.baseOrder) : null
     this.resetLocation()
     return success()
   }
@@ -57,9 +58,26 @@ export class PreviewSession {
   sort(key, direction) {
     if (!this.policy.allows('sort', 'order', key)) return denied('Sort is not enabled for this field.')
     if (direction !== 'asc' && direction !== 'desc') return denied('Unknown sort direction.')
-    this.order = { key, direction }
-    this.resetLocation()
+    const selected = this.selected
+    const terms = [{ key, direction }]
+    for (const term of this.baseOrder ?? []) {
+      if (term.key === key || term.key === 'accession') continue
+      terms.push({ ...term })
+    }
+    this.order = terms
+    this.keepLocation(selected)
     return success()
+  }
+
+  keepLocation(selected) {
+    if (selected === null) return
+    const rows = this.rows()
+    const index = rows.findIndex(row => row.accession === selected)
+    if (index === -1) {
+      this.selected = null
+      return
+    }
+    this.page = Math.floor(index / this.view.pageSize) + 1
   }
 
   openGroup(key) {
@@ -138,7 +156,11 @@ export class PreviewSession {
       detail: this.detail(),
       canInspect: !groups && this.policy.detailKeys().length > 0,
       sorts: this.policy.sorting(),
-      order: this.order && { ...this.order },
+      order: this.order && {
+        terms: this.order.map(term => ({ ...term })),
+        primary: { ...this.order[0] },
+        secondary: this.order[1] ? { ...this.order[1] } : null
+      },
       filterOptions: this.policy.filtering(this.collection),
       filters: [...this.filters.values()].map(filter => ({
         key: filter.key, label: filterCaption(filter, this.model)

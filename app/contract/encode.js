@@ -32,7 +32,7 @@ function viewDocument(view) {
     record.groupBy = view.groupBy
     record.measure = { ...view.measure }
   } else if (view.order) {
-    record.order = { ...view.order }
+    record.order = view.order.map(term => ({ ...term }))
   }
   return record
 }

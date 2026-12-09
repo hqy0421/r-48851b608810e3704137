@@ -45,19 +45,31 @@ export function filterCaption(filter, model) {
   return field.label + ' ∈ [' + filter.min + ', ' + filter.max + ']'
 }
 
+function compareTerm(definition, term, left, right) {
+  const a = left[term.key]
+  const b = right[term.key]
+  if (a === null && b === null) return 0
+  if (a === null) return 1
+  if (b === null) return -1
+  const sign = term.direction === 'desc' ? -1 : 1
+  return sign * compareValues(definition, a, b)
+}
+
 export function selectRows(collection, filters, order) {
   const active = [...filters.values()]
   const rows = collection.rows().filter(row => active.every(filter => matches(row, filter)))
   if (!order) return rows
-  const definition = describeField(order.key)
-  const sign = order.direction === 'desc' ? -1 : 1
+  const terms = [...order]
+  if (!terms.some(term => term.key === 'accession')) {
+    terms.push({ key: 'accession', direction: 'asc' })
+  }
+  const definitions = new Map(terms.map(term => [term.key, describeField(term.key)]))
   rows.sort((left, right) => {
-    const a = left[order.key]
-    const b = right[order.key]
-    if (a === null && b !== null) return 1
-    if (b === null && a !== null) return -1
-    const result = sign * compareValues(definition, a, b)
-    return result || compareValues(describeField('accession'), left.accession, right.accession)
+    for (const term of terms) {
+      const result = compareTerm(definitions.get(term.key), term, left, right)
+      if (result !== 0) return result
+    }
+    return 0
   })
   return rows
 }

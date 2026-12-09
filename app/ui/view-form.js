@@ -41,24 +41,43 @@ function orderForm(composer, update) {
   const group = element('div', 'form-block')
   const order = composer.view.order
   const keys = eligible(composer, 'order', true)
-  const change = key => {
-    composer.setOrder(key ? { key, direction: order?.direction ?? 'asc' } : null)
-    update()
+  const terms = order ?? []
+  const primaryKey = terms[0]?.key ?? ''
+  const primaryDirection = terms[0]?.direction ?? 'asc'
+  const secondaryKey = terms[1]?.key ?? ''
+  const secondaryDirection = terms[1]?.direction ?? 'asc'
+  const publish = next => composer.setOrder(next) && update()
+  const buildTerms = (primary, primaryDir, secondary, secondaryDir) => {
+    const next = [{ key: primary, direction: primaryDir }]
+    if (secondary && secondary !== primary) next.push({ key: secondary, direction: secondaryDir })
+    return next
   }
-  const candidates = [{ value: '', label: '无默认排序' }, ...keys]
+  const primaryChange = key => {
+    if (!key) { publish(null); return }
+    publish(buildTerms(key, primaryDirection, secondaryKey, secondaryDirection))
+  }
+  const primaryCandidates = [{ value: '', label: '无默认排序' }, ...keys]
   group.append(
     heading(4, '初始排序'),
-    optionWithUnknown('排序字段', candidates, order?.key ?? '', change)
+    optionWithUnknown('主排序字段', primaryCandidates, primaryKey, primaryChange)
   )
-  if (order) {
-    const direction = selectField('方向', [
+  if (primaryKey) {
+    group.append(selectField('主方向', [
       { value: 'asc', label: '升序' },
       { value: 'desc', label: '降序' }
-    ], order.direction, val => {
-      composer.setOrder({ key: order.key, direction: val })
-      update()
-    })
-    group.append(direction.wrap)
+    ], primaryDirection, val =>
+      publish(buildTerms(primaryKey, val, secondaryKey, secondaryDirection))).wrap)
+    const secondaryCandidates = [{ value: '', label: '不使用次项' },
+      ...keys.filter(option => option.value !== primaryKey)]
+    group.append(optionWithUnknown('次排序字段', secondaryCandidates, secondaryKey, key =>
+      publish(buildTerms(primaryKey, primaryDirection, key, secondaryDirection))))
+    if (secondaryKey) {
+      group.append(selectField('次方向', [
+        { value: 'asc', label: '升序' },
+        { value: 'desc', label: '降序' }
+      ], secondaryDirection, val =>
+        publish(buildTerms(primaryKey, primaryDirection, secondaryKey, val))).wrap)
+    }
   }
   return group
 }

@@ -179,10 +179,10 @@ export class Composer {
     return this.updateView({ actions })
   }
 
-  setOrder(order) {
+  setOrder(terms) {
     if (!this.view || this.view.kind !== 'sheet') return false
     return this.change(() => {
-      if (order) this.view.order = order
+      if (terms && terms.length) this.view.order = terms
       else delete this.view.order
     })
   }

@@ -20,7 +20,7 @@ const viewRules = {
   columns: '只可引用具有 show 用途的已声明字段，同一列仅出现一次。',
   actions: '清单支持 filter、sort、inspect。盘点支持 filter、members、inspect。',
   pageSize: '每页记录数或分组数，1–12。',
-  order: '清单的默认排序。必须启用 sort，且字段是有 order 用途的可见列。',
+  order: '清单的默认排序，可声明一至两项，按顺序先主后次；必须启用 sort，且字段是有 order 用途的可见列，同一字段只能声明一次。两项皆同再按登记号定序。',
   groupBy: '分组盘点使用有 group 用途的可见枚举列。',
   measure: 'count 按记录计数。sum 累加具有 sum 用途的数值字段。'
 }
@@ -73,7 +73,9 @@ function readView(outline, parts) {
     }
     return '选择有 sum 用途的已声明数值字段。'
   }
-  if (property === 'order' && parts[3] === 'direction') return '方向只接受 asc 或 desc。'
+  if (property === 'order' && (parts[3] === 'direction' || parts[4] === 'direction')) {
+    return '方向只接受 asc 或 desc。'
+  }
   if (Object.hasOwn(viewRules, property)) return viewRules[property]
   return null
 }

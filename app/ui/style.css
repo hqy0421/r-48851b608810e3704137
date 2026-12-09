@@ -105,6 +105,7 @@ summary { cursor: pointer; color: #32593e; }
 .notice, .empty { margin: .7rem 0; }
 .notice.problem { color: #8b3627; }
 .chips { margin-top: .6rem; }
+.sort-secondary { margin: .5rem 0 0; font-size: .85rem; color: #576a59; }
 .transfer { margin-top: 1rem; }
 .form-block {
   padding: .65rem 0;

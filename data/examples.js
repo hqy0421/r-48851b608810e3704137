@@ -11,7 +11,10 @@ const sheet = {
   id: 'register', title: '借展清单', kind: 'sheet',
   columns: ['accession', 'name', 'zone', 'stage', 'pieces', 'weight'],
   actions: ['filter', 'sort', 'inspect'], pageSize: 5,
-  order: { key: 'accession', direction: 'asc' }
+  order: [
+    { key: 'accession', direction: 'asc' },
+    { key: 'pieces', direction: 'asc' }
+  ]
 }
 
 const ledger = {

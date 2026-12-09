@@ -114,10 +114,110 @@ test('sort and pagination agree on active row eligibility', () => {
   assert.equal(desk.preview.visiblePage().items[0].id, 'A09')
   assert.equal(desk.command('inspect', { id: 'A14' }).ok, false)
   assert.equal(desk.command('page', { number: 4 }).ok, true)
-  assert.deepEqual(desk.preview.visiblePage().items.map(item => item.id), ['A04', 'A10', 'A17'])
+  assert.deepEqual(desk.preview.visiblePage().items.map(item => item.id), ['A04', 'A17', 'A10'])
   assert.equal(desk.command('inspect', { id: 'A10' }).ok, true)
   assert.ok(desk.preview.detail().cells.some(item => item.key === 'weight' && item.missing))
   assert.ok(!desk.preview.detail().cells.some(item => item.key === 'stage'))
+})
+
+test('two declared terms order ties by the secondary field before the accession fallback', () => {
+  const desk = active('loan')
+  assert.deepEqual(desk.preview.snapshot().order.terms, [
+    { key: 'accession', direction: 'asc' },
+    { key: 'pieces', direction: 'asc' }
+  ])
+  assert.deepEqual(desk.preview.rows().map(row => row.accession),
+    ['A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'A08', 'A09', 'A10', 'A11',
+      'A12', 'A13', 'A14', 'A15', 'A16', 'A17', 'A18'])
+  assert.equal(desk.command('sort', { key: 'weight', direction: 'desc' }).ok, true)
+  const rows = desk.preview.rows()
+  assert.equal(rows[0].accession, 'A09')
+  // Equal weight 0: pieces 1 (A14) before pieces 6 (A08).
+  assert.deepEqual(rows.filter(row => row.weight === 0).map(row => row.accession), ['A14', 'A08'])
+  // Equal weight 380 and equal pieces 2: accession fallback decides A01 before A11.
+  assert.deepEqual(rows.filter(row => row.weight === 380).map(row => row.accession), ['A01', 'A11'])
+  // Missing weights sink to the tail, ordered by pieces then accession.
+  assert.deepEqual(rows.slice(-3).map(row => row.accession), ['A04', 'A17', 'A10'])
+  const order = desk.preview.snapshot().order
+  assert.deepEqual(order.primary, { key: 'weight', direction: 'desc' })
+  assert.deepEqual(order.secondary, { key: 'pieces', direction: 'asc' })
+})
+
+test('changing the primary sort keeps the opened item open on its new page', () => {
+  const desk = active('loan')
+  const preview = desk.preview
+  assert.equal(desk.command('inspect', { id: 'A03' }).ok, true)
+  assert.equal(preview.page, 1)
+  // Reversing the primary direction must not clear the checked item.
+  assert.equal(desk.command('sort', { key: 'accession', direction: 'desc' }).ok, true)
+  assert.equal(preview.selected, 'A03')
+  assert.equal(preview.detail().id, 'A03')
+  const descending = preview.rows()
+  const reversedRank = descending.findIndex(row => row.accession === 'A03')
+  assert.equal(preview.page, Math.floor(reversedRank / 5) + 1)
+  assert.ok(preview.visiblePage().items.some(item => item.id === 'A03'))
+  // Switching the primary field carries the item to the page it lands on.
+  assert.equal(desk.command('sort', { key: 'weight', direction: 'desc' }).ok, true)
+  assert.equal(preview.selected, 'A03')
+  const ranked = preview.rows()
+  const rank = ranked.findIndex(row => row.accession === 'A03')
+  assert.equal(preview.page, Math.floor(rank / 5) + 1)
+  assert.ok(preview.visiblePage().items.some(item => item.id === 'A03'))
+  // Reverting restores the item to the first page while keeping it open.
+  assert.equal(desk.command('sort', { key: 'accession', direction: 'asc' }).ok, true)
+  assert.equal(preview.selected, 'A03')
+  assert.equal(preview.page, 1)
+})
+
+test('filtered-out items stay closed after a re-sort and invalid sorts never move the page', () => {
+  const desk = active('loan')
+  const preview = desk.preview
+  assert.equal(desk.command('filter', { key: 'zone', value: { equal: 'west' } }).ok, true)
+  assert.equal(desk.command('inspect', { id: 'A11' }).ok, true)
+  // A second filter removes A11 from the result; filtering clears the open item.
+  assert.equal(desk.command('filter', { key: 'weight', value: { min: 0, max: 100 } }).ok, true)
+  assert.equal(preview.selected, null)
+  assert.ok(!preview.rows().some(row => row.accession === 'A11'))
+  assert.equal(desk.command('sort', { key: 'weight', direction: 'desc' }).ok, true)
+  assert.equal(preview.selected, null)
+  // An ineligible sort field leaves order, page and selection untouched.
+  const before = { terms: preview.order.terms, page: preview.page, selected: preview.selected }
+  const refused = desk.command('sort', { key: 'medium', direction: 'asc' })
+  assert.equal(refused.ok, false)
+  assert.deepEqual({ terms: preview.order.terms, page: preview.page, selected: preview.selected }, before)
+  // An unknown direction is rejected the same way.
+  const badDirection = desk.command('sort', { key: 'weight', direction: 'sideways' })
+  assert.equal(badDirection.ok, false)
+  assert.deepEqual({ terms: preview.order.terms, page: preview.page, selected: preview.selected }, before)
+})
+
+test('the legacy single-object order stays valid and normalizes to the term list', () => {
+  const raw = JSON.parse(exampleText('loan'))
+  raw.views[0].order = { key: 'weight', direction: 'desc' }
+  const reviewed = reviewDocument(JSON.stringify(raw))
+  assert.equal(reviewed.ok, true)
+  assert.deepEqual(reviewed.model.views.get('register').order,
+    [{ key: 'weight', direction: 'desc' }])
+  const normalized = normalizeDocument(JSON.stringify(raw))
+  assert.equal(normalized.ok, true)
+  assert.deepEqual(JSON.parse(normalized.text).views[0].order,
+    [{ key: 'weight', direction: 'desc' }])
+})
+
+test('order contracts reject repeated fields, empty lists and more than two terms', () => {
+  const build = order => {
+    const raw = JSON.parse(exampleText('loan'))
+    raw.views[0].order = order
+    return reviewDocument(JSON.stringify(raw)).issues.map(issue => issue.code)
+  }
+  assert.ok(build([{ key: 'weight', direction: 'asc' }, { key: 'weight', direction: 'desc' }])
+    .includes('sort-repeat'))
+  assert.ok(build([]).includes('length'))
+  assert.ok(build([
+    { key: 'weight', direction: 'asc' },
+    { key: 'pieces', direction: 'asc' },
+    { key: 'stage', direction: 'asc' }
+  ]).includes('length'))
 })
 
 test('ledger separates a zero quantity, missing weigh-in, and empty category', () => {

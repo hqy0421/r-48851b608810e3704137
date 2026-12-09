@@ -6,13 +6,36 @@ const common = ['id', 'title', 'kind', 'columns', 'actions', 'pageSize']
 const sheetActions = ['filter', 'sort', 'inspect']
 const ledgerActions = ['filter', 'members', 'inspect']
 
-function readOrder(raw, path, view, fields, checks) {
+function readOrderTerm(raw, path, view, fields, checks) {
   if (!checks.record(raw, path, ['key', 'direction'])) return null
   requireUse(fields, raw.key, 'order', path + '/key', checks)
   if (!view.columns.includes(raw.key)) checks.issue(path, 'sort-column', 'Sort key needs a visible column.')
   if (!view.actions.includes('sort')) checks.issue(path, 'sort-disabled', 'Sort action is missing.')
   const direction = checks.choice(raw.direction, path + '/direction', ['asc', 'desc'])
   return { key: raw.key, direction }
+}
+
+function readOrder(raw, path, view, fields, checks) {
+  const terms = []
+  if (Array.isArray(raw)) {
+    const entries = checks.list(raw, path, 1, 2)
+    for (const [index, item] of entries.entries()) {
+      const term = readOrderTerm(item, path + '/' + index, view, fields, checks)
+      if (term) terms.push(term)
+    }
+  } else {
+    const term = readOrderTerm(raw, path, view, fields, checks)
+    if (term) terms.push(term)
+  }
+  const keys = new Set()
+  for (const term of terms) {
+    if (keys.has(term.key)) {
+      checks.issue(path, 'sort-repeat', 'Each sort field can be declared only once.')
+      return null
+    }
+    keys.add(term.key)
+  }
+  return terms.length ? terms : null
 }
 
 function readLedger(row, view, fields, checks, path) {
@@ -55,7 +78,9 @@ export function readViews(value, fields, checks) {
     const isLedger = row?.kind === 'ledger'
     const required = isLedger ? [...common, 'groupBy', 'measure'] : common
     const optional = isLedger ? [] : ['order']
-    if (!checks.record(row, path, required, optional)) continue
+    const orderArray = !isLedger && Array.isArray(row?.order)
+    const recordForCheck = orderArray ? { ...row, order: undefined } : row
+    if (!checks.record(recordForCheck, path, required, optional)) continue
     const kind = checks.choice(row.kind, path + '/kind', kinds)
     if (!kind) continue
     const id = checks.id(row.id, path + '/id')
